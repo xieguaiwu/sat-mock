@@ -1,0 +1,20 @@
+{
+  "name": "sat-mock-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "sync-packs": "bash sync-packs.sh",
+    "dev": "npm run sync-packs && vite",
+    "build": "npm run sync-packs && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "katex": "^0.16.11",
+    "vue": "^3.4.29"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.5",
+    "vite": "^5.3.1"
+  }
+}

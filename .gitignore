@@ -1,0 +1,4 @@
+node_modules/
+dist/
+public/packs/
+__pycache__/
