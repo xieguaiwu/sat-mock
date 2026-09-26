@@ -47,7 +47,7 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 | 脚本 | 用途 |
 |------|------|
-| `vision_transcribe.py` | 扫描页 PNG → raw.json（qwen 百炼通道，增量落盘） |
+| `vision_transcribe.py` | 扫描页 PNG → raw.json（qwen 百炼通道，增量落盘；**勿换 longcat——无视觉，实测确认**） |
 | `sat_parse_transcript.py` | raw.json → questions.json（0818hw 协议） |
 | `rwjson2pack.py` | questions.json → RW pack（模块前向填充 + passage 分组） |
 | `mathraw2pack.py` | 数学 raw.json（内联选项/GRID-IN 协议）→ pack |

@@ -28,6 +28,9 @@ API_KEY = os.environ.get("QWEN_API_KEY", "")
 ENDPOINT = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
 PRIMARY_MODEL = "qwen3.8-flash"
 FALLBACK_MODEL = "qwen3.7-max"
+# ⚠️ 通道决策（用户 2026-09-26 拍板）：OCR 视觉转写固定走 qwen（百炼 Token Plan）。
+# 不要换 longcat/LongCat-2.0 —— 实测无视觉（image_tokens=0，模型自答看不到图，
+# models.json 09-13 记录与本机 09-26 复测一致）。文本类任务才可用 LongCat。
 
 PROMPT = """You are transcribing an SAT Reading & Writing test page from a scan/image.
 
