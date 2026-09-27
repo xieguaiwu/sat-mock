@@ -1,24 +1,22 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { loadPack } from '../loader.js'
-import { session, restoreMeta, clearSession } from '../store.js'
+import { session, restoreSession, clearSession } from '../store.js'
 import KatexText from '../components/KatexText.vue'
 
 const props = defineProps({ packId: String, mode: String })
 const err = ref('')
 const ready = ref(false)
+const noRecord = ref(false)
 
 onMounted(async () => {
   try {
     if (session.packId !== props.packId || session.mode !== props.mode) {
       const pack = await loadPack(props.packId)
-      const meta = restoreMeta(props.packId, props.mode)
-      let secs = meta.mode === 'full' ? [...pack.sections] : pack.sections.filter(s =>
-        meta.mode === 'rw' ? /reading|阅读|rw/i.test(s.name) : /math|数学/i.test(s.name))
-      Object.assign(session, {
-        pack, sections: secs, packId: pack.packId, mode: meta.mode,
-        answers: meta.answers || {}, flags: meta.flags || {}, finished: true
-      })
+      if (!restoreSession(pack, props.mode)) {
+        noRecord.value = true
+        return
+      }
     }
     ready.value = true
   } catch (e) { err.value = String(e) }
@@ -26,13 +24,32 @@ onMounted(async () => {
 
 // —— 评分 ——
 function norm(v) { return (v ?? '').toString().trim().toUpperCase() }
+
+// 数值等价：'3.5' 与 '7/2'、'4' 与 '4.0' 视为相同（纯数值形式，1e-9 容差）
+function numVal(s) {
+  if (typeof s !== 'string') return null
+  const t = s.trim()
+  let m = t.match(/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/)
+  if (m) { const v = Number(t); return Number.isFinite(v) ? v : null }
+  m = t.match(/^(-?\d+)\s*\/\s*(-?\d+)$/)
+  if (m && Number(m[2]) !== 0) return Number(m[1]) / Number(m[2])
+  return null
+}
+
 function judge(q) {
   if (q.answer === null || q.answer === undefined || q.answer === '') return 'nokey'
   const a = session.answers[q.qid]
   if (a === undefined || a === null || a === '') return 'omit'
   if (q.type === 'spr') {
-    const acc = [q.answer, ...(q.answerAlt || [])].map(norm).filter(Boolean)
-    return acc.includes(norm(a)) ? 'correct' : 'wrong'
+    // SCHEMA §4：answer 可用 | 分隔多个可接受形式，answerAlt 亦同
+    const acc = [q.answer, ...(q.answerAlt || [])]
+      .flatMap(v => (v ?? '').toString().split('|'))
+      .map(norm).filter(Boolean)
+    const na = norm(a)
+    if (acc.includes(na)) return 'correct'
+    const nv = numVal(a)
+    if (nv !== null && acc.some(x => { const kv = numVal(x); return kv !== null && Math.abs(kv - nv) < 1e-9 })) return 'correct'
+    return 'wrong'
   }
   return norm(a) === norm(q.answer) ? 'correct' : 'wrong'
 }
@@ -59,16 +76,19 @@ const totals = computed(() => secStats.value.reduce(
   { correct: 0, wrong: 0, omit: 0, nokey: 0, total: 0 }))
 
 // 分数估算（粗略线性映射，仅参考；官方等值表不公开）
+// 单科 200-800（base 200 + 600*正确率），总分 400-1600，与页面披露一致
 const scoreEstimate = computed(() => {
   const math = secStats.value.filter(s => /math|数学/i.test(s.name))
   const rw = secStats.value.filter(s => /reading|阅读|rw/i.test(s.name))
   const raw = a => a.reduce((x, s) => x + s.correct, 0)
   const tot = a => a.reduce((x, s) => x + s.total - (s.nokey || 0), 0)
-  const est = (rawV, totV, base) => totV ? Math.round(base + 800 * rawV / totV) : null
+  const est = (rawV, totV) => totV ? Math.round(200 + 600 * rawV / totV) : null
+  const mEst = math.length ? est(raw(math), tot(math)) : null
+  const rEst = rw.length ? est(raw(rw), tot(rw)) : null
   return {
-    math: math.length ? est(raw(math), tot(math), 200) : null,
-    rw: rw.length ? est(raw(rw), tot(rw), 200) : null,
-    total: (math.length && rw.length) ? est(raw(math), tot(math), 200) + est(raw(rw), tot(rw), 200) : null
+    math: mEst,
+    rw: rEst,
+    total: (mEst !== null && rEst !== null) ? mEst + rEst : null
   }
 })
 
@@ -129,8 +149,8 @@ function restartSame() {
       <div class="card" v-for="s in secStats" :key="s.name">
         <div class="card-t">{{ s.name }}</div>
         <div class="bar">
-          <span class="b-ok" :style="{width: (s.correct/s.total*100)+'%'}"></span>
-          <span class="b-no" :style="{width: (s.wrong/s.total*100)+'%'}"></span>
+          <span class="b-ok" :style="{width: (s.total ? s.correct/s.total*100 : 0)+'%'}"></span>
+          <span class="b-no" :style="{width: (s.total ? s.wrong/s.total*100 : 0)+'%'}"></span>
         </div>
         <div class="mini">对 {{ s.correct }} · 错 {{ s.wrong }} · 空 {{ s.omit }}<template v-if="s.nokey"> · 无答案键 {{ s.nokey }}</template></div>
         <div class="domains">
@@ -140,10 +160,10 @@ function restartSame() {
           </div>
         </div>
       </div>
-      <div class="card" v-if="scoreEstimate.total">
+      <div class="card" v-if="scoreEstimate.math || scoreEstimate.rw">
         <div class="card-t">分数估算（粗略）</div>
-        <div class="big">{{ scoreEstimate.total }}</div>
-        <div class="mini">RW {{ scoreEstimate.rw }} · Math {{ scoreEstimate.math }}</div>
+        <div class="big">{{ scoreEstimate.total ?? (scoreEstimate.math ?? scoreEstimate.rw) }}</div>
+        <div class="mini">RW {{ scoreEstimate.rw ?? '—' }} · Math {{ scoreEstimate.math ?? '—' }}</div>
         <div class="disc">线性近似，非官方等值；官方 400-1600 换算表不公开</div>
       </div>
     </div>
@@ -178,6 +198,7 @@ function restartSame() {
     </div>
   </div>
   <div v-else-if="err" class="center-note">加载失败：{{ err }}</div>
+  <div v-else-if="noRecord" class="center-note">未找到该会话的答题记录（可能已重考或清除）— <a href="#/">返回题库</a></div>
   <div v-else class="center-note">生成报告中…</div>
 </template>
 

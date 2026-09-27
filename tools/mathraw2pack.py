@@ -36,7 +36,7 @@ def parse_pages(raw):
         if cur:
             questions.append(cur)
         cur = None
-        state == 'stem'
+        state = 'stem'
 
     for k in sorted(raw.keys(), key=lambda s: int(re.sub(r'\D', '', s))):
         txt = raw[k] if isinstance(raw[k], str) else raw[k].get('text', '')
@@ -91,9 +91,16 @@ def parse_pages(raw):
     return questions
 
 def main():
+    if len(sys.argv) < 5:
+        print('用法: mathraw2pack.py <raw.json> <answers.tex> <out_dir> <pack_id>')
+        return 2
     raw_path, ans_path, out_dir, pack_id = sys.argv[1:5]
-    raw = json.load(open(raw_path))
-    ans = parse_answers(open(ans_path).read())
+    try:
+        raw = json.load(open(raw_path, encoding='utf-8'))
+        ans = parse_answers(open(ans_path, encoding='utf-8').read())
+    except (OSError, json.JSONDecodeError) as e:
+        print(f'ERROR: 无法读取输入: {e}', file=sys.stderr)
+        return 2
     qs = parse_pages(raw)
 
     sections = {}

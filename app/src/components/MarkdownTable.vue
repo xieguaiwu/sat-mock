@@ -9,18 +9,22 @@ const rows = computed(() => {
     .filter(l => l.includes('|'))
     .map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()))
     .filter(cells => !cells.every(c => /^:?-{2,}:?$/.test(c)))
-  return parsed
+  // 第二行全为分隔单元格时才视为表头行；否则整表作无表头数据处理
+  const sepRow = cells => cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c))
+  const body = parsed.filter(cells => !sepRow(cells))
+  const header = (parsed.length >= 2 && sepRow(parsed[1])) ? parsed[0] : null
+  return { header, body: header ? parsed.slice(2) : body }
 })
 const hasHeader = computed(() => (rows.value.length > 1))
 </script>
 
 <template>
-  <table class="mk-table" v-if="rows.length">
-    <thead v-if="hasHeader">
-      <tr><th v-for="(c, i) in rows[0]" :key="i">{{ c }}</th></tr>
+  <table class="mk-table" v-if="rows.header || rows.body.length">
+    <thead v-if="rows.header">
+      <tr><th v-for="(c, i) in rows.header" :key="i">{{ c }}</th></tr>
     </thead>
     <tbody>
-      <tr v-for="(r, ri) in rows.slice(1)" :key="ri">
+      <tr v-for="(r, ri) in rows.body" :key="ri">
         <td v-for="(c, ci) in r" :key="ci">{{ c }}</td>
       </tr>
     </tbody>

@@ -19,10 +19,17 @@ def norm_module(name):
     return MOD_MAP.get(name.strip().lower(), (None, None))
 
 def main():
+    if len(sys.argv) < 3:
+        print('用法: rwjson2pack.py <questions.json> <out_dir> [pack_id]')
+        return 2
     src = sys.argv[1]
     out_dir = sys.argv[2]
     pack_id = sys.argv[3] if len(sys.argv) > 3 else os.path.basename(out_dir)
-    qs = json.load(open(src))
+    try:
+        qs = json.load(open(src, encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f'ERROR: 无法读取输入 JSON: {e}', file=sys.stderr)
+        return 2
 
     # 1) 前向填充模块
     cur_mod = ''

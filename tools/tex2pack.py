@@ -289,7 +289,14 @@ def validate(pack):
 
 def main(argv):
     args = [a for a in argv[1:] if not a.startswith('--')]
-    opts = dict(a[2:].split('=', 1) for a in argv[1:] if a.startswith('--'))
+    opts = {}
+    for a in argv[1:]:
+        if a.startswith('--'):
+            kv = a[2:].split('=', 1)
+            if len(kv) != 2:
+                print(f'ERROR: 选项 {a} 需要 --key=value 形式', file=sys.stderr)
+                return 2
+            opts[kv[0]] = kv[1]
     if len(args) != 4:
         print(__doc__)
         return 2

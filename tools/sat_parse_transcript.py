@@ -158,9 +158,16 @@ def parse_page(text, page):
     return out
 
 def main():
+    if len(sys.argv) < 2:
+        print('用法: sat_parse_transcript.py <raw.json> [out.json]')
+        return 2
     raw_path = sys.argv[1]
     out_path = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].replace('raw.json', 'questions.json')
-    raw = json.load(open(raw_path))
+    try:
+        raw = json.load(open(raw_path, encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f'ERROR: 无法读取 raw.json: {e}', file=sys.stderr)
+        return 2
     all_q = []
     for p in sorted(raw.keys(), key=int):
         txt = raw[p]

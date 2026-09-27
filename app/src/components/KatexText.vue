@@ -4,9 +4,56 @@ import katex from 'katex'
 
 const props = defineProps({ text: { type: String, default: '' } })
 
+// $ 定界符启发式（防货币/转义误判）：
+//   1) \$ 转义 → 货币符号，不参与配对（输出时还原为 $）
+//   2) $ 后紧跟数字或空白 → 货币/孤立符号（$70.00），不作开定界
+//   3) 闭定界 $ 前是空白 → 不作闭定界
+//   4) 开定界后找“下一个 $”，不满足闭规则则该开定界按文本处理
+const DOLLAR = '$'
+const ESC = '' // 占位符：转义美元符（输出时还原）
+
+// 单遍扫描 → [[texStart, texEnd, isDisplay], ...]
+function scan(t) {
+  const pairs = []
+  let i = 0
+  while (i < t.length) {
+    if (t[i] === '\\' && t[i + 1] === DOLLAR) { i += 2; continue }
+    if (t[i] !== DOLLAR) { i++; continue }
+    const next = t[i + 1]
+    if (next === undefined || /\s/.test(next) || /\d/.test(next)) { i++; continue }
+    if (next === DOLLAR) {
+      // $$ 展示块：找下一个 $$；块内含单 $ 则放弃整块按文本
+      let j = i + 2
+      while (j < t.length) {
+        if (t[j] === '\\' && t[j + 1] === DOLLAR) { j += 2; continue }
+        if (t.startsWith('$$', j)) break
+        j++
+      }
+      if (j >= t.length) break
+      const tex = t.slice(i + 2, j)
+      if (!tex.includes(DOLLAR)) pairs.push([i + 2, j, true])
+      i = j + 2
+      continue
+    }
+    // 单 $ 行内：找下一个 $
+    let j = i + 1
+    while (j < t.length) {
+      if (t[j] === '\\' && t[j + 1] === DOLLAR) { j += 2; continue }
+      if (t[j] === DOLLAR) break
+      j++
+    }
+    if (j >= t.length) break
+    const prev = t[j - 1]
+    if (prev === undefined || /\s/.test(prev)) { i = j + 1; continue }
+    pairs.push([i + 1, j, false])
+    i = j + 1
+  }
+  return pairs
+}
+
 // 渲染顺序：$$...$$ 展示块 → $...$ 行内；其余纯文本；保留换行
 const parts = computed(() => {
-  const t = props.text || ''
+  const t = (props.text || '').replace(/\\\$/g, ESC)
   const out = []
   const pushMath = (tex, display) => {
     let html = ''
@@ -14,49 +61,16 @@ const parts = computed(() => {
     catch { html = tex }
     out.push({ type: display ? 'blockmath' : 'math', html })
   }
-  let rest = t
-  let last = 0
-  // 先扫 $$ 块
-  const blocks = []
-  let i = 0
-  while ((i = t.indexOf('$$', last)) !== -1) {
-    const j = t.indexOf('$$', i + 2)
-    if (j === -1) break
-    blocks.push([i, j + 2, t.slice(i + 2, j)])
-    last = j + 2
-  }
-  if (!blocks.length) {
-    // 仅行内 $...$
-    last = 0
-    while ((i = t.indexOf('$', last)) !== -1) {
-      const j = t.indexOf('$', i + 1)
-      if (j === -1) break
-      if (i > last) out.push({ type: 'text', v: t.slice(last, i) })
-      pushMath(t.slice(i + 1, j), false)
-      last = j + 1
-    }
-    if (last < t.length) out.push({ type: 'text', v: t.slice(last) })
-    return out
-  }
-  // 有 $$ 块：块间文本再做行内扫描
+  const pushText = (v) => out.push({ type: 'text', v: v.split(ESC).join(DOLLAR) })
+
+  const pairs = scan(t)
   let pos = 0
-  for (const [s, e, tex] of blocks) {
-    if (s > pos) {
-      const mid = t.slice(pos, s)
-      let l2 = 0, k2
-      while ((k2 = mid.indexOf('$', l2)) !== -1) {
-        const j2 = mid.indexOf('$', k2 + 1)
-        if (j2 === -1) break
-        if (k2 > l2) out.push({ type: 'text', v: mid.slice(l2, k2) })
-        pushMath(mid.slice(k2 + 1, j2), false)
-        l2 = j2 + 1
-      }
-      if (l2 < mid.length) out.push({ type: 'text', v: mid.slice(l2) })
-    }
-    pushMath(tex, true)
+  for (const [s, e, display] of pairs) {
+    if (s > pos) pushText(t.slice(pos, s))
+    pushMath(t.slice(s, e), display)
     pos = e
   }
-  if (pos < t.length) out.push({ type: 'text', v: t.slice(pos) })
+  if (pos < t.length) pushText(t.slice(pos))
   return out
 })
 </script>
@@ -76,4 +90,6 @@ const parts = computed(() => {
 .kt { line-height: 1.65; }
 .kt-block { display: block; text-align: center; margin: 8px 0; }
 .kt-block .katex-display { margin: 0; }
+/* 长公式横向滚动而非撑破布局 */
+.kt-block { overflow-x: auto; }
 </style>

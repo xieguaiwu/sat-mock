@@ -180,8 +180,7 @@ def parse_answers_variant_b(tex):
         if known:
             agree = sum(1 for n, a in known if items[n - 1] == a)
             if agree / len(known) < 0.9:
-                continue  # 顺序不可信，放弃扩展
-        for n, a in enumerate(items, 1):
+                continue  # 顺序不可信，放弃扩展        for n, a in enumerate(items, 1):
             out.setdefault((mmod, n), a)
     return out
 
@@ -213,10 +212,20 @@ def build_pack(pack_id, title, source, questions, answers, time_limit=1920):
     }, missing_ans
 
 def main():
-    variant, qtex, atex, out_dir, pack_id, title = sys.argv[1:7]
-    tex = open(qtex).read()
+    argv = sys.argv[1:]
+    if len(argv) < 6 or argv[0] not in ('a', 'b'):
+        print(__doc__)
+        print(f'用法: rwtex2pack.py <variant a|b> <questions.tex> <answers.tex> <out_dir> <pack_id> <title>')
+        return 2
+    variant, qtex, atex, out_dir, pack_id, title = argv[:6]
+    try:
+        tex = open(qtex, encoding='utf-8').read()
+        atex_s = open(atex, encoding='utf-8').read()
+    except OSError as e:
+        print(f'ERROR: 无法读取输入文件: {e}', file=sys.stderr)
+        return 2
     qs = (parse_questions_variant_a if variant == 'a' else parse_questions_variant_b)(tex)
-    ans = (parse_answers_variant_a if variant == 'a' else parse_answers_variant_b)(open(atex).read())
+    ans = (parse_answers_variant_a if variant == 'a' else parse_answers_variant_b)(atex_s)
     pack, missing = build_pack(pack_id, title, f'LaTeX 转录版（{qtex}）', qs, ans)
     os.makedirs(out_dir, exist_ok=True)
     json.dump(pack, open(os.path.join(out_dir, 'pack.json'), 'w'), ensure_ascii=False, indent=1)

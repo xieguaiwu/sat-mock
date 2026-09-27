@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { loadPack } from '../loader.js'
 import {
-  session, persist, restoreMeta, currentSection, goToSection
+  session, persist, restoreSession, startSession, currentSection, goToSection
 } from '../store.js'
 import KatexText from '../components/KatexText.vue'
 import MarkdownTable from '../components/MarkdownTable.vue'
@@ -13,35 +13,35 @@ const ready = ref(false)
 const qIdx = ref(0)            // 当前模块内题号 0-based
 const now = ref(Date.now())
 const interstitial = ref(false) // 模块间隙页
+const autoSubmitted = ref(false) // 间隙页是否因“计时到点”自动收卷
 const confirmSubmit = ref(false)
 let timer = null
+let submitting = false          // 收卷/跳模块防重入（双击、计时与手动竞态）
 
 const sec = computed(() => currentSection())
 const q = computed(() => sec.value?.questions[qIdx.value] || null)
+
+// 模块切换后题号防越界（题库更新/存档与新 pack 长度不一致）
+watch(sec, (s) => {
+  if (s && qIdx.value >= s.questions.length) {
+    qIdx.value = Math.max(s.questions.length - 1, 0)
+  }
+})
 
 // —— 恢复/初始化会话 ——
 onMounted(async () => {
   try {
     if (session.packId !== props.packId || session.mode !== props.mode) {
       const pack = await loadPack(props.packId)
-      const meta = restoreMeta(props.packId, props.mode)
-      if (meta && !meta.finished) {
-        // 恢复：重建 sections 引用
-        let secs = []
-        if (meta.mode === 'full') secs = [...pack.sections]
-        else secs = pack.sections.filter(s =>
-          meta.mode === 'rw' ? /reading|阅读|rw/i.test(s.name) : /math|数学/i.test(s.name))
-        Object.assign(session, {
-          pack, sections: secs, packId: pack.packId,
-          mode: meta.mode, timed: meta.timed, secIdx: meta.secIdx || 0,
-          answers: meta.answers || {}, flags: meta.flags || {},
-          startedAt: meta.startedAt || Date.now(),
-          secDeadline: meta.secDeadline, finished: false
-        })
-      } else {
-        // 无存档但直接进入 test 路由 → 用默认配置开卷
-        const { startSession } = await import('../store.js')
+      const restored = restoreSession(pack, props.mode, { allowFinished: false })
+      if (!restored) {
+        // 无有效存档但直接进入 test 路由 → 用默认配置开卷
         startSession(pack, props.mode, true)
+      } else if (restored.expired) {
+        // 恢复时该模块计时已耗尽：按时间到处理（自动收卷进间隙页）
+        ready.value = true
+        timeUp()
+        return
       }
     }
     ready.value = true
@@ -58,7 +58,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 const remainMs = computed(() =>
   session.timed && session.secDeadline ? Math.max(0, session.secDeadline - now.value) : null)
 const remainText = computed(() => {
-  if (remainMs.value == null) return '不计 时'
+  if (remainMs.value == null) return '不计时'
   const s = Math.ceil(remainMs.value / 1000)
   const m = Math.floor(s / 60), r = s % 60
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
@@ -70,7 +70,7 @@ const passageInfo = computed(() => {
   const grp = sec.value.questions.filter(x => x.passageId === q.value.passageId)
   const carrier = grp.find(x => x.passage) || q.value
   const pos = grp.findIndex(x => x.qid === q.value.qid) + 1
-  return { text: carrier.passage, pos, total: grp.length }
+  return { text: carrier.passage || '', pos, total: grp.length }
 })
 
 const figureUrl = computed(() =>
@@ -106,23 +106,35 @@ const unansweredInSec = computed(() =>
   sec.value ? sec.value.questions.filter(x => !isAnswered(x)).length : 0)
 
 function submitSection() {
+  if (submitting || session.finished || interstitial.value) return // 防重入
+  submitting = true
   confirmSubmit.value = false
   if (session.secIdx < session.sections.length - 1) {
+    autoSubmitted.value = false
     interstitial.value = true
   } else {
     finishAll()
   }
 }
-function timeUp() { submitSection() }
+function timeUp() {
+  if (submitting || session.finished || interstitial.value) return
+  autoSubmitted.value = true // 计时到点：不经确认直接收卷
+  submitSection()
+}
 
 function proceedNext() {
+  if (!interstitial.value) return // 双击守卫：防止跳过一个模块
+  submitting = false
   interstitial.value = false
+  autoSubmitted.value = false
   goToSection(session.secIdx + 1)
   qIdx.value = 0
 }
 function finishAll() {
+  if (submitting && session.finished) return
   session.finished = true
   persist()
+  submitting = false
   location.hash = `#/report/${props.packId}/${props.mode}`
 }
 function exitHome() {
@@ -178,9 +190,9 @@ const answeredCount = computed(() =>
           </div>
           <!-- SPR -->
           <div class="spr" v-else-if="q.type === 'spr'">
-            <div class="spr-hint">Your answer（可输入分数如 3/7、小数或负号）</div>
+            <div class="spr-hint">Your answer（可输入分数如 3/7、小数或负号，回车跳下一题）</div>
             <input class="spr-input" :value="session.answers[q.qid] || ''"
-                   @input="onSprInput" placeholder="答案" inputmode="text" />
+                   @input="onSprInput" @keydown.enter.prevent="next" placeholder="答案" inputmode="text" />
           </div>
         </div>
 
@@ -225,7 +237,8 @@ const answeredCount = computed(() =>
     <!-- 模块间隙 -->
     <div class="modal-mask" v-if="interstitial">
       <div class="modal">
-        <h3>模块 {{ session.secIdx + 1 }} 完成</h3>
+        <h3>{{ autoSubmitted ? '时间到，本模块已自动收卷' : '模块 ' + (session.secIdx + 1) + ' 完成' }}</h3>
+        <p v-if="autoSubmitted" class="warn">上一模块计时已耗尽，作答已保存并提交。</p>
         <p>接下来：<b>{{ session.sections[session.secIdx + 1]?.name }}</b>
           （{{ session.sections[session.secIdx + 1]?.questions.length }} 题，
           计时 {{ Math.round((session.sections[session.secIdx + 1]?.timeLimitSec || 2100) / 60) }} 分钟）</p>
@@ -238,6 +251,7 @@ const answeredCount = computed(() =>
   </div>
 
   <div v-else-if="err" class="center-note">加载失败：{{ err }} — <a href="#/">返回</a></div>
+  <div v-else-if="ready && sec && !q" class="center-note">题目缺失（存档与当前题库不一致）— <a href="#/">返回</a></div>
   <div v-else class="center-note">加载中…</div>
 </template>
 
@@ -267,6 +281,7 @@ const answeredCount = computed(() =>
 .opt.sel { border-color: #2456c4; background: #f0f5ff; }
 .opt-bubble { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #b8c2cf; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
 .opt.sel .opt-bubble { background: #2456c4; border-color: #2456c4; color: #fff; }
+.opt-text { min-width: 0; overflow-x: auto; }
 .spr { margin-top: 16px; }
 .spr-hint { color: #67788c; font-size: 13px; margin-bottom: 8px; }
 .spr-input { font-size: 18px; padding: 10px 14px; border: 1.5px solid #dde3ea; border-radius: 10px; width: 240px; }
@@ -292,4 +307,12 @@ const answeredCount = computed(() =>
 .modal h3 { margin-top: 0; }
 .modal .warn { color: #b3261e; font-size: 14px; }
 .btn-row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* 窄屏：文章栏与题目栏纵向堆叠 */
+@media (max-width: 860px) {
+  .split { flex-direction: column; }
+  .passage-pane { width: 100%; min-width: 0; max-height: 38vh; border-right: none; border-bottom: 1px solid #dde3ea; }
+  .top-mid { flex-direction: column; gap: 2px; }
+  .q-actions { flex-wrap: wrap; }
+}
 </style>

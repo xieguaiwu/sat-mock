@@ -87,8 +87,15 @@ def extract(pdf_path):
     return qs
 
 def main():
+    if len(sys.argv) < 4:
+        print('用法: rwpdf2pack.py <题目卷.pdf> <out_dir> <pack_id>')
+        return 2
     pdf_path, out_dir, pack_id = sys.argv[1:4]
-    qs = extract(pdf_path)
+    try:
+        qs = extract(pdf_path)
+    except Exception as e:
+        print(f'ERROR: PDF 解析失败: {e}', file=sys.stderr)
+        return 1
     sections, counters = {}, {}
     for q in qs:
         key = f"rw-m{q['module']}"

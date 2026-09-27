@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { listPacks, loadPack } from '../loader.js'
-import { startSession, restoreMeta, clearSession } from '../store.js'
+import { startSession, restoreMeta, clearSession, filterSections } from '../store.js'
 
 const packs = ref([])
 const selected = ref(null)   // pack 对象（加载后）
@@ -24,18 +24,10 @@ async function pick(p) {
 
 function secCount(pack, m) {
   if (!pack) return 0
-  return pack.sections.filter(s =>
-    m === 'full' ? true :
-    m === 'rw' ? /reading|阅读|rw/i.test(s.name) :
-    /math|数学/i.test(s.name)
-  ).length
+  return filterSections(pack, m).length
 }
 function qCount(pack, m) {
-  return pack.sections.filter(s =>
-    m === 'full' ? true :
-    m === 'rw' ? /reading|阅读|rw/i.test(s.name) :
-    /math|数学/i.test(s.name)
-  ).reduce((n, s) => n + s.questions.length, 0)
+  return filterSections(pack, m).reduce((n, s) => n + s.questions.length, 0)
 }
 
 function begin(fresh) {
