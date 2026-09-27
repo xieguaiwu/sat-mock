@@ -14,11 +14,16 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 ## 当前题库（data/packs/）
 
-| pack | 内容 | 题量 | 答案 |
-|------|------|------|------|
-| `math-2026-06-set1` | 2026年6月 第1套 数学 | 44（22+22） | ✅ 全 |
-| `math-2025-12-apac-b` | 2025年12月 亚太B 数学 | 44（22+22） | ✅ 全 |
-| `rw-2023-05` | 2023年5月 阅读语法（分享版节选） | 38（27+11） | ⚠️ 无答案键（答题/计时可用，报告显示"无答案键"） |
+| pack | 内容 | 题量 | 答案 | 来源 |
+|------|------|------|------|------|
+| `math-2026-06-set1` | 2026年6月 第1套 数学 | 44（22+22） | ✅ 全 | LaTeX |
+| `math-2025-12-apac-b` | 2025年12月 亚太B 数学 | 44（22+22） | ✅ 全 | OCR+答案tex |
+| `rw-2023-06-set1` | 2023年6月 Set1 阅读语法 | 54（27+27） | ✅ 全 | LaTeX |
+| `rw-2023-06-set2` | 2023年6月 Set2 阅读语法 | 52（27+25） | ⚠️ 43/52（源答案卷 M1 仅至 Q19） | LaTeX |
+| `rw-2023-06-set3` | 2023年6月 Set3 阅读语法 | 54（27+27） | ✅ 全 | LaTeX |
+| `rw-2023-05` | 2023年5月 阅读语法（分享版节选） | 38（27+11） | ⚠️ 无答案键 | OCR |
+
+**转换通道优先级（2026-09-26 用户纠偏后固化）**：① LaTeX 双卷（questions.tex + answers.tex）→ `rwtex2pack.py` ② 有文本层 PDF → `rwpdf2pack.py` ③ 扫描件 OCR → `vision_transcribe.py`（qwen）最后兜底。注意：0818hw 的 9 页「题目卷」是压缩重排版，**文本层页边截断不可用**，2023-05 必须走 28 页扫描件 OCR。
 
 ## 模考流程（对齐 Bluebook）
 
@@ -39,17 +44,19 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 新 pack 落盘后 `npm run dev`（或 `bash sync-packs.sh`）自动入列。
 
-## 答案回填（rw-2023-05 待办）
+## 答案回填（rw-2023-05 无键 / rw-2023-06-set2 缺9）
 
-拿到答案后，把 `data/packs/rw-2023-05/pack.json` 里各题 `"answer": null` 替换为选项字母，刷新即计分。建议用小脚本按 `qid` 映射批量回填。
+拿到答案后，把对应 pack.json 里各题 `"answer": null` 替换为选项字母，刷新即计分。建议用小脚本按 `qid` 映射批量回填。
 
 ## 工具链一览（tools/）
 
 | 脚本 | 用途 |
 |------|------|
-| `vision_transcribe.py` | 扫描页 PNG → raw.json（qwen 百炼通道，增量落盘；**勿换 longcat——无视觉，实测确认**） |
+| `vision_transcribe.py` | 扫描页 PNG → raw.json（qwen 百炼通道，增量落盘；**勿换 longcat——无视觉，实测确认**；仅作 LaTeX/文本层 PDF 均不可用时的兑底） |
 | `sat_parse_transcript.py` | raw.json → questions.json（0818hw 协议） |
 | `rwjson2pack.py` | questions.json → RW pack（模块前向填充 + passage 分组） |
+| `rwpdf2pack.py` | 文本层 PDF → RW pack（block/行状态机；⚠️ 对截断型压缩重排版无效） |
+| `rwtex2pack.py` | RW LaTeX 双卷 → pack（variant a: quote 体 / variant b: QID 锚点体） |
 | `mathraw2pack.py` | 数学 raw.json（内联选项/GRID-IN 协议）→ pack |
 | `tex2pack.py` | 结构化数学 LaTeX → pack |
 
@@ -57,4 +64,6 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 - `~/高二/数学SAT/2026-06-1/` — 2026-06 数学 tex 双卷
 - `~/高二/数学SAT/0816hw/` — 2025-12 亚太B 扫描 + 转写
-- `~/高二/英语/0818hw/ocr_pipeline/` — 2023-05 RW 扫描页（28 页）
+- `~/高二/英语/0818hw/ocr_pipeline/` — 2023-05 RW 扫描页（28 页，全文权威源）
+- `~/高二/英语/0818hw/SAT_机考真题_2023年5月_阅读语法_题目卷.pdf` — 压缩重排版，文本层截断，勿作提取源
+- `~/高二/英语/0821hw/ 0819hw/ 0820hw/` — 2023-06 Set1/2/3 LaTeX 双卷（RW 的首选源）
