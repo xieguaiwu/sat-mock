@@ -1,0 +1,17 @@
+{
+  "0": "Test.vue",
+  "1": "Report.vue",
+  "2": "tex2pack.py",
+  "3": "package.json",
+  "4": "rwtex2pack.py",
+  "5": "vue",
+  "6": "SAT Mock — 本地 Bluebook 风格模考系统",
+  "7": "vision_transcribe.py",
+  "8": "CONTEXT_FOR_NEXT_AGENT — sat-mock",
+  "9": "SAT Mock — 题库 Pack JSON Schema v1",
+  "10": "parse_page",
+  "11": "mathraw2pack.py",
+  "12": "rwpdf2pack.py",
+  "13": "rwjson2pack.py",
+  "14": "sync-packs.sh"
+}

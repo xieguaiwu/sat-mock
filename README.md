@@ -10,7 +10,7 @@ npm install        # 首次
 npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 ```
 
-生产构建：`npm run build && npm run preview`。
+生产构建：`npm run build && npm run preview`。Node ≥ 18。数据全部本地（localStorage 存作答进度），无网络依赖。
 
 ## 当前题库（data/packs/）
 
@@ -19,9 +19,9 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 | `math-2026-06-set1` | 2026年6月 第1套 数学 | 44（22+22） | ✅ 全 | LaTeX |
 | `math-2025-12-apac-b` | 2025年12月 亚太B 数学 | 44（22+22） | ✅ 全 | OCR+答案tex |
 | `rw-2023-06-set1` | 2023年6月 Set1 阅读语法 | 54（27+27） | ✅ 全 | LaTeX |
-| `rw-2023-06-set2` | 2023年6月 Set2 阅读语法 | 52（27+25） | ⚠️ 43/52（源答案卷 M1 仅至 Q19） | LaTeX |
-| `rw-2023-06-set3` | 2023年6月 Set3 阅读语法 | 54（27+27） | ✅ 全 | LaTeX |
-| `rw-2023-05` | 2023年5月 阅读语法（分享版节选） | 38（27+11） | ⚠️ 无答案键 | OCR |
+| `rw-2023-06-set2` | 2023年6月 Set2 阅读语法 | 52（27+25） | ✅ 全（51 官方键 + 1 AI 共识） | LaTeX |
+| `rw-2023-06-set3` | 2023年6月 Set3 阅读语法 | 54（27+27） | ✅ 全（官方键） | LaTeX |
+| `rw-2023-05` | 2023年5月 阅读语法（分享版节选） | 38（27+11） | ✅ 全（AI 三模型共识） | OCR |
 
 **转换通道优先级（2026-09-26 用户纠偏后固化）**：① LaTeX 双卷（questions.tex + answers.tex）→ `rwtex2pack.py` ② 有文本层 PDF → `rwpdf2pack.py` ③ 扫描件 OCR → `vision_transcribe.py`（qwen）最后兜底。注意：0818hw 的 9 页「题目卷」是压缩重排版，**文本层页边截断不可用**，2023-05 必须走 28 页扫描件 OCR。
 
@@ -44,9 +44,9 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 新 pack 落盘后 `npm run dev`（或 `bash sync-packs.sh`）自动入列。
 
-## 答案回填（rw-2023-05 无键 / rw-2023-06-set2 缺9）
+## 答案键可信度
 
-拿到答案后，把对应 pack.json 里各题 `"answer": null` 替换为选项字母，刷新即计分。建议用小脚本按 `qid` 映射批量回填。
+官方 PDF/答案卷提取的键为权威源。rw-2023-05 全卷与 rw-2023-06-set2 缺失的 9 题无官方键，由 deepseek-v4.1-flash / glm-5.3-flash / LongCat-2.0 三模型独立解题多数票生成：40 题 3/3 全一致，7 题 2/3 多数（`rw-2023-05:RWM2Q4`、`rw-2023-06-set2:RWM1Q23` 值得做后核对）。逐题溯源与低置信标记见 `data/answers-provenance.json`。拿到官方答案后按 qid 覆盖即校正。
 
 ## 工具链一览（tools/）
 
