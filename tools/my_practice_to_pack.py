@@ -32,6 +32,7 @@ def strip_tex(s: str) -> str:
     s = re.sub(r"\\(?:begin|end)\{(?:center|small)\}", "", s)
     s = s.replace("{", "").replace("}", "")
     s = s.replace(r"\%", "%").replace(r"\&", "&").replace(r"\_", "_")
+    s = s.replace("---", "\u2014").replace("--", "\u2014")
     s = re.sub(r"[ \t]+", " ", s)
     s = re.sub(r"\n{3,}", "\n\n", s)
     return s.strip()

@@ -31,7 +31,7 @@ function scan(t) {
       }
       if (j >= t.length) break
       const tex = t.slice(i + 2, j)
-      if (!tex.includes(DOLLAR)) pairs.push([i + 2, j, true])
+      if (!tex.includes(DOLLAR)) pairs.push([i + 2, j, true, i, j + 2])
       i = j + 2
       continue
     }
@@ -45,7 +45,7 @@ function scan(t) {
     if (j >= t.length) break
     const prev = t[j - 1]
     if (prev === undefined || /\s/.test(prev)) { i = j + 1; continue }
-    pairs.push([i + 1, j, false])
+    pairs.push([i + 1, j, false, i, j + 1])
     i = j + 1
   }
   return pairs
@@ -65,10 +65,11 @@ const parts = computed(() => {
 
   const pairs = scan(t)
   let pos = 0
-  for (const [s, e, display] of pairs) {
-    if (s > pos) pushText(t.slice(pos, s))
+  // openAt/afterClose 记录定界符位置：文本片段不得包含 $ 定界符本身
+  for (const [s, e, display, openAt, afterClose] of pairs) {
+    if (openAt > pos) pushText(t.slice(pos, openAt))
     pushMath(t.slice(s, e), display)
-    pos = e
+    pos = afterClose
   }
   if (pos < t.length) pushText(t.slice(pos))
   return out
