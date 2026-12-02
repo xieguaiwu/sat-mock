@@ -12,16 +12,11 @@ npm run dev        # 自动同步题库并启动 → http://127.0.0.1:5175
 
 生产构建：`npm run build && npm run preview`。Node ≥ 18。数据全部本地（localStorage 存作答进度），无网络依赖。
 
-## 当前题库（data/packs/）
+## 题库（data/packs/）
 
-| pack | 内容 | 题量 | 答案 | 来源 |
-|------|------|------|------|------|
-| `math-2026-06-set1` | 2026年6月 第1套 数学 | 44（22+22） | ✅ 全 | LaTeX |
-| `math-2025-12-apac-b` | 2025年12月 亚太B 数学 | 44（22+22） | ✅ 全 | OCR+答案tex |
-| `rw-2023-06-set1` | 2023年6月 Set1 阅读语法 | 54（27+27） | ✅ 全 | LaTeX |
-| `rw-2023-06-set2` | 2023年6月 Set2 阅读语法 | 52（27+25） | ✅ 全（51 官方键 + 1 AI 共识） | LaTeX |
-| `rw-2023-06-set3` | 2023年6月 Set3 阅读语法 | 54（27+27） | ✅ 全（官方键） | LaTeX |
-| `rw-2023-05` | 2023年5月 阅读语法（分享版节选） | 38（27+11） | ✅ 全（AI 三模型共识） | OCR |
+> **本仓不分发真题 pack**：pack 内容转制自 College Board 受版权保护的考试材料，出于版权原因已从仓库移除（历史提交中亦无）。请自备合法取得的练习材料，按下方流程自行转换成 `data/packs/<packId>/pack.json`（schema 见 `docs/SCHEMA.md`）。
+
+系统曾用于以下 pack（仅示意结构，均已从本仓移除）：math-2026-06-set1、math-2025-12-apac-b、rw-2023-06-set1/2/3、rw-2023-05，共 286 题、答案覆盖率 100%。
 
 **转换通道优先级（2026-09-26 用户纠偏后固化）**：① LaTeX 双卷（questions.tex + answers.tex）→ `rwtex2pack.py` ② 有文本层 PDF → `rwpdf2pack.py` ③ 扫描件 OCR → `vision_transcribe.py`（qwen）最后兜底。注意：0818hw 的 9 页「题目卷」是压缩重排版，**文本层页边截断不可用**，2023-05 必须走 28 页扫描件 OCR。
 
